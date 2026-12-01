@@ -1,7 +1,9 @@
 use std::io;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use doudizhu::{
+use rand::{SeedableRng, rngs::StdRng};
+use ratatui::{Terminal, backend::TestBackend, style::Modifier};
+use vbcparter::{
     cards::{Cards, rank_of},
     game::{Game, HUMAN, Phase},
     input::{App, Command, Effect, Screen, decode},
@@ -9,15 +11,13 @@ use doudizhu::{
     session::{Appearance, Session},
     tui,
 };
-use rand::{SeedableRng, rngs::StdRng};
-use ratatui::{Terminal, backend::TestBackend, style::Modifier};
 
 fn human_starts() -> (App, StdRng) {
     let mut rng = StdRng::seed_from_u64(48);
     loop {
         let game = Game::new(&mut rng);
         // Neither AI would grab, so bidding 3 makes ME the landlord.
-        let weak = |seat| !doudizhu::ai::grab(&game.view(seat));
+        let weak = |seat| !vbcparter::ai::grab(&game.view(seat));
         if game.turn() == HUMAN
             && game.hand(HUMAN).0[rank_of('T').unwrap()] >= 2
             && weak(1)
@@ -63,7 +63,7 @@ fn decodes_keyboard_only_bindings() {
     ] {
         assert_eq!(keyboard(Char(code), KeyModifiers::CONTROL), expected);
     }
-    for rank in doudizhu::cards::RANKS {
+    for rank in vbcparter::cards::RANKS {
         assert_eq!(
             keyboard(Char(rank), KeyModifiers::SHIFT),
             Command::Rank(rank)
@@ -113,7 +113,7 @@ fn selection_highlights_caps_and_undoes_in_input_order() {
     assert_eq!(app.selected().0[rank], tens);
     let other = app.game().hand(HUMAN).ranks().find(|&r| r != rank).unwrap();
     app.handle(
-        Command::Rank(doudizhu::cards::RANKS[other]),
+        Command::Rank(vbcparter::cards::RANKS[other]),
         &mut rng,
         &mut save,
     );
@@ -168,7 +168,7 @@ fn invalid_submission_and_invalid_pass_keep_selection() {
         .unwrap();
     for rank in [first, second] {
         app.handle(
-            Command::Rank(doudizhu::cards::RANKS[rank]),
+            Command::Rank(vbcparter::cards::RANKS[rank]),
             &mut rng,
             &mut save,
         );
@@ -253,12 +253,12 @@ fn save_errors_allow_retries_and_quit_only_after_success() {
 #[test]
 fn keyboard_drives_a_full_round_with_automatic_ai_and_autosave() {
     let directory = tempfile::tempdir().unwrap();
-    let store = doudizhu::persistence::Store::open(directory.path()).unwrap();
+    let store = vbcparter::persistence::Store::open(directory.path()).unwrap();
     let (app, mut rng) = human_starts();
     // Start today's scores, so the next deal carries them on.
     let mut session = app.session().clone();
-    assert!(session.refresh_day(doudizhu::day::today()));
-    session.refresh_players(doudizhu::day::today(), &mut rng);
+    assert!(session.refresh_day(vbcparter::day::today()));
+    session.refresh_players(vbcparter::day::today(), &mut rng);
     let mut app = App::new(session);
     let mut save = |game: &Session| store.save(game);
     app.handle(key(KeyCode::Char('3')), &mut rng, &mut save);
@@ -309,10 +309,10 @@ fn screen_text(app: &mut App, width: u16, height: u16) -> String {
 
 #[test]
 fn screens_preserve_selection_and_save_settings() {
-    use doudizhu::session::Level;
+    use vbcparter::session::Level;
 
     let directory = tempfile::tempdir().unwrap();
-    let store = doudizhu::persistence::Store::open(directory.path()).unwrap();
+    let store = vbcparter::persistence::Store::open(directory.path()).unwrap();
     let mut save = |session: &Session| store.save(session);
     let (mut app, mut rng) = human_starts();
     let bidding = screen_text(&mut app, 52, 16);
@@ -375,7 +375,7 @@ fn screens_preserve_selection_and_save_settings() {
 
 #[test]
 fn result_profiles_and_history_show_record_values() {
-    use doudizhu::session::{Improvement, Record};
+    use vbcparter::session::{Improvement, Record};
 
     let (app, mut rng) = human_starts();
     let mut session = app.session().clone();

@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
-use doudizhu::{
+use rand::{SeedableRng, rngs::StdRng};
+use vbcparter::{
     ai,
     cards::{Cards, DECK, rank_of},
     game::{Game, Phase, PlayerView, Target, next},
@@ -9,7 +10,6 @@ use doudizhu::{
     scoring::{Doubles, Spring, settle},
     session::Session,
 };
-use rand::{SeedableRng, rngs::StdRng};
 
 fn decline_grabs(game: &mut Game) {
     while game.phase() == Phase::Grabbing {
@@ -403,11 +403,11 @@ fn legacy_save_keeps_scores_and_recovers_the_available_result() {
 
 #[test]
 fn theme_retains_non_color_cues() {
-    use doudizhu::{
+    use ratatui::style::Modifier;
+    use vbcparter::{
         presentation::{Theme, label},
         session::Appearance,
     };
-    use ratatui::style::Modifier;
 
     let color = Theme::new(Appearance::Auto, true);
     assert_ne!(

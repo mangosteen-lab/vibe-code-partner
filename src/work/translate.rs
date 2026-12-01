@@ -97,7 +97,7 @@ fn get(agent: &ureq::Agent, url: &str, query: &[(&str, &str)]) -> Result<String,
 pub fn translate(text: &str) -> Result<Translation, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(10)))
-        .user_agent("doudizhu-reader")
+        .user_agent("vbcparter")
         .build()
         .into();
     let google = get(

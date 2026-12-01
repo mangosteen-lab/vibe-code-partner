@@ -1,5 +1,5 @@
 #!/bin/sh
-# Uninstalls doudizhu. Saved games and settings are kept unless --purge is given.
+# Uninstalls vbcparter. Saved games and settings are kept unless --purge is given.
 #
 #   curl -fsSL https://raw.githubusercontent.com/mangosteen-lab/vibe-code-partner/main/uninstall.sh | sh
 #   curl -fsSL https://raw.githubusercontent.com/mangosteen-lab/vibe-code-partner/main/uninstall.sh | sh -s -- --purge
@@ -8,7 +8,9 @@
 # (default ~/.local/bin).
 set -eu
 
-BIN="doudizhu"
+BIN="vbcparter"
+# The program's name before it was renamed.
+OLD_BIN="doudizhu"
 PURGE=0
 for arg in "$@"; do
     case "$arg" in
@@ -20,17 +22,19 @@ done
 say() { printf '%s\n' "$*"; }
 
 state_dir() {
-    if [ -n "${DOUDIZHU_STATE_DIR:-}" ]; then
-        echo "$DOUDIZHU_STATE_DIR"
+    if [ -n "${VBCPARTER_STATE_DIR:-}" ]; then
+        echo "$VBCPARTER_STATE_DIR"
     elif [ -n "${XDG_STATE_HOME:-}" ] && [ "${XDG_STATE_HOME#/}" != "$XDG_STATE_HOME" ]; then
-        echo "$XDG_STATE_HOME/doudizhu"
+        echo "$XDG_STATE_HOME/$BIN"
     else
-        echo "$HOME/.local/state/doudizhu"
+        echo "$HOME/.local/state/$BIN"
     fi
 }
 
 removed=0
-for path in "${VCP_INSTALL_DIR:-$HOME/.local/bin}/$BIN" "$(command -v "$BIN" 2>/dev/null || true)"; do
+DIR="${VCP_INSTALL_DIR:-$HOME/.local/bin}"
+for path in "$DIR/$BIN" "$(command -v "$BIN" 2>/dev/null || true)" \
+    "$DIR/$OLD_BIN" "$(command -v "$OLD_BIN" 2>/dev/null || true)"; do
     if [ -n "$path" ] && [ -f "$path" ]; then
         rm -f "$path"
         say "Removed $path"

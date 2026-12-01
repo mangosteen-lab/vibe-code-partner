@@ -6,7 +6,9 @@ use std::{
 };
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use doudizhu::{
+use rand::{SeedableRng, rngs::StdRng};
+use ratatui::{Terminal, backend::TestBackend, layout::Rect};
+use vbcparter::{
     game::Game,
     input::{App, Command},
     work::{
@@ -15,8 +17,6 @@ use doudizhu::{
         reader::{self, Article, Bookmarks, NewsStatus, Reader, Source, stories},
     },
 };
-use rand::{SeedableRng, rngs::StdRng};
-use ratatui::{Terminal, backend::TestBackend, layout::Rect};
 
 const AREA: Rect = Rect {
     x: 0,
@@ -473,7 +473,7 @@ fn keys_encode_as_a_terminal_sends_them() {
 fn queries_get_answers() {
     let mut parser = vt100::Parser::new(5, 20, 0);
     let mut replies = Vec::new();
-    doudizhu::work::pty::feed(&mut parser, b"ab\x1b[6ncd", &mut replies);
+    vbcparter::work::pty::feed(&mut parser, b"ab\x1b[6ncd", &mut replies);
     assert_eq!(replies, b"\x1b[1;3R");
     assert_eq!(parser.screen().contents(), "abcd");
 }
@@ -567,7 +567,7 @@ fn work_mode_draws_all_three_panels() {
 
 // ------------------------------------------------------------ translation
 
-use doudizhu::work::{
+use vbcparter::work::{
     reader::{TranslationState, WordAt, word_spans},
     translate::{self, Translation},
 };
@@ -838,4 +838,29 @@ fn the_selection_and_its_translation_are_drawn() {
     assert!(screen.contains("中文"), "{screen}");
     assert!(screen.contains("中文:Fox"), "{screen}");
     assert!(screen.contains("Alt+X"));
+}
+
+#[test]
+fn saves_move_over_from_the_earlier_name_once() {
+    use vbcparter::persistence::Store;
+    let root = tempfile::tempdir().unwrap();
+    let earlier = root.path().join("doudizhu");
+    std::fs::create_dir_all(&earlier).unwrap();
+    std::fs::write(earlier.join("game.json"), "saved").unwrap();
+    let directory = Store::directory_in(root.path());
+    assert_eq!(directory, root.path().join("vbcparter"));
+    assert_eq!(
+        std::fs::read_to_string(directory.join("game.json")).unwrap(),
+        "saved"
+    );
+    assert!(!earlier.exists());
+    // With saves already in the new place, an old directory is left alone.
+    std::fs::create_dir_all(&earlier).unwrap();
+    std::fs::write(earlier.join("game.json"), "older").unwrap();
+    let again = Store::directory_in(root.path());
+    assert_eq!(
+        std::fs::read_to_string(again.join("game.json")).unwrap(),
+        "saved"
+    );
+    assert!(earlier.exists());
 }

@@ -18,6 +18,11 @@ struct Save<T> {
     session: T,
 }
 
+/// The program's name, which names its save directory.
+pub const APP: &str = "vbcparter";
+/// The save directory's name before the program was renamed.
+const EARLIER_NAME: &str = "doudizhu";
+
 pub struct Store {
     file: PathBuf,
     _lock: File,
@@ -49,21 +54,37 @@ impl Store {
         self.file.parent().expect("a store file has a parent")
     }
 
+    /// The save directory: `$VBCPARTER_STATE_DIR`, or `vbcparter` in the
+    /// system's state directory. Saves left by the program's earlier name
+    /// move there the first time.
     pub fn default_directory() -> io::Result<PathBuf> {
-        if let Some(path) = env::var_os("DOUDIZHU_STATE_DIR").filter(|path| !path.is_empty()) {
+        if let Some(path) = env::var_os("VBCPARTER_STATE_DIR").filter(|path| !path.is_empty()) {
             return Ok(PathBuf::from(path));
         }
-        if let Some(path) = env::var_os("XDG_STATE_HOME")
+        let root = if let Some(path) = env::var_os("XDG_STATE_HOME")
             .map(PathBuf::from)
             .filter(|path| path.is_absolute())
         {
-            return Ok(path.join("doudizhu"));
+            path
+        } else if let Some(path) = env::var_os("LOCALAPPDATA").filter(|path| !path.is_empty()) {
+            PathBuf::from(path)
+        } else {
+            env::home_dir()
+                .ok_or_else(|| io::Error::other("No home directory"))?
+                .join(".local/state")
+        };
+        Ok(Self::directory_in(&root))
+    }
+
+    /// The save directory in the state directory `root`, after moving saves
+    /// there from the program's earlier name if there are no new ones yet.
+    pub fn directory_in(root: &Path) -> PathBuf {
+        let directory = root.join(APP);
+        let earlier = root.join(EARLIER_NAME);
+        if !directory.exists() && earlier.is_dir() {
+            let _ = fs::rename(&earlier, &directory);
         }
-        if let Some(path) = env::var_os("LOCALAPPDATA").filter(|path| !path.is_empty()) {
-            return Ok(PathBuf::from(path).join("doudizhu"));
-        }
-        let home = env::home_dir().ok_or_else(|| io::Error::other("No home directory"))?;
-        Ok(home.join(".local/state/doudizhu"))
+        directory
     }
 
     pub fn load(&self) -> io::Result<Option<Session>> {

@@ -1,10 +1,10 @@
-use doudizhu::{
+use rand::{SeedableRng, rngs::StdRng};
+use vbcparter::{
     ai,
     cards::{Cards, DECK},
     douzero,
     game::{Game, Phase, PlayerView, SEATS, next},
 };
-use rand::{SeedableRng, rngs::StdRng};
 
 /// DouZero's card integers: 3..=14, 17 for 2, 20 and 30 for the jokers.
 fn ints(cards: Cards) -> Vec<u8> {
@@ -52,7 +52,7 @@ fn dump(view: &PlayerView) -> serde_json::Value {
     let bombs = view
         .history
         .iter()
-        .filter(|&&cards| doudizhu::rules::classify(cards).is_some_and(|c| c.explosive()))
+        .filter(|&&cards| vbcparter::rules::classify(cards).is_some_and(|c| c.explosive()))
         .count();
     let ranked = douzero::rank(view);
     serde_json::json!({
@@ -111,7 +111,7 @@ fn dump_positions_for_the_reference_check() {
 
 #[test]
 fn expert_level_plays_full_games_with_douzero() {
-    use doudizhu::{
+    use vbcparter::{
         input::{App, Command},
         session::{Level, Session},
     };
@@ -156,7 +156,7 @@ fn expert_level_plays_full_games_with_douzero() {
 
 #[test]
 fn douzero_prefers_finishing_and_ranks_every_legal_move() {
-    use doudizhu::{cards::rank_of, game::Target};
+    use vbcparter::{cards::rank_of, game::Target};
     let cards = |text: &str| {
         let mut cards = Cards::default();
         for rank in text.chars() {
@@ -200,7 +200,7 @@ fn douzero_prefers_finishing_and_ranks_every_legal_move() {
 
 #[test]
 fn finished_sessions_export_for_review() {
-    use doudizhu::{
+    use vbcparter::{
         input::{App, Command, Effect},
         persistence::Store,
         session::{Level, Session},
@@ -210,7 +210,7 @@ fn finished_sessions_export_for_review() {
     session.settings.level = Level::Expert;
     // Seat two Balanced DouZero players without quirks, so every AI turn is
     // DouZero's own choice.
-    let today = doudizhu::day::today();
+    let today = vbcparter::day::today();
     session.refresh_players(today, &mut rng);
     for (seat, id) in [(1, "xiu-yan"), (2, "tian-ci")] {
         while session.persona(seat).unwrap().id != id {
@@ -259,7 +259,7 @@ fn finished_sessions_export_for_review() {
 
     let record: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    assert_eq!(record["format"], "doudizhu-game-1");
+    assert_eq!(record["format"], "vbcparter-game-1");
     assert_eq!(record["players"]["P1"]["name"], "Xiu Yan");
     assert_eq!(record["players"]["P1"]["engine"], "DouZero");
     assert_eq!(record["players"]["P2"]["engine"], "DouZero");

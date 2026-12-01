@@ -1,5 +1,7 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use doudizhu::{
+use rand::{SeedableRng, rngs::StdRng};
+use ratatui::{Terminal, backend::TestBackend};
+use vbcparter::{
     ai,
     cards::{Cards, rank_of},
     douzero,
@@ -10,8 +12,6 @@ use doudizhu::{
     session::Session,
     tui,
 };
-use rand::{SeedableRng, rngs::StdRng};
-use ratatui::{Terminal, backend::TestBackend};
 
 fn cards(text: &str) -> Cards {
     let mut cards = Cards::default();

@@ -1,5 +1,7 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use doudizhu::{
+use rand::{SeedableRng, rngs::StdRng};
+use ratatui::{Terminal, backend::TestBackend, style::Color};
+use vbcparter::{
     ai,
     cards::{Cards, rank_of},
     game::{Game, HUMAN, Phase, PlayerView, Target},
@@ -8,8 +10,6 @@ use doudizhu::{
     session::{Appearance, Session, Stake, Title},
     tui,
 };
-use rand::{SeedableRng, rngs::StdRng};
-use ratatui::{Terminal, backend::TestBackend, style::Color};
 
 fn cards(text: &str) -> Cards {
     let mut cards = Cards::default();
@@ -106,7 +106,7 @@ fn stake_setting_scales_the_settlement() {
     let mut rng = StdRng::seed_from_u64(7);
     // The day starts at 100, which allows stakes up to 100.
     let mut session = Session::from(Game::new(&mut rng));
-    assert!(session.refresh_day(doudizhu::day::today()));
+    assert!(session.refresh_day(vbcparter::day::today()));
     let mut app = App::new(session);
     let mut save = |_: &Session| Ok(());
     app.handle(key(KeyCode::F(3)), &mut rng, &mut save);
@@ -152,7 +152,7 @@ fn result_screen_explains_the_final_play() {
     println!("{screen}");
     // Before Enter, LAST still shows the winning play and the play it beat.
     let row = |seat: usize| {
-        let id = doudizhu::presentation::seat(seat);
+        let id = vbcparter::presentation::seat(seat);
         screen
             .lines()
             .find(|line| line.starts_with(&format!("{id:<6}")))
@@ -247,7 +247,7 @@ fn saves_without_a_stake_load_at_base_one() {
         serde_json::to_string(&save).unwrap(),
     )
     .unwrap();
-    let session = doudizhu::persistence::Store::open(dir.path())
+    let session = vbcparter::persistence::Store::open(dir.path())
         .unwrap()
         .load()
         .unwrap()
@@ -258,7 +258,7 @@ fn saves_without_a_stake_load_at_base_one() {
     assert_eq!(session.game.cap(), 0);
     assert_eq!(session.game.shown(), (1, None));
     assert_eq!(
-        doudizhu::export::export(&session),
+        vbcparter::export::export(&session),
         Err("This session was saved without its deal")
     );
 }
@@ -303,7 +303,7 @@ fn to_grabbing(rng: &mut StdRng) -> (Game, usize) {
 
 #[test]
 fn grabs_double_and_move_the_landlord_seat() {
-    use doudizhu::game::next;
+    use vbcparter::game::next;
     let mut rng = StdRng::seed_from_u64(31);
 
     // Nobody grabs: the caller is landlord after two decisions.
@@ -360,7 +360,7 @@ fn showing_cards_multiplies_by_when_it_happens() {
     early.show(HUMAN).unwrap();
     assert_eq!(early.multiplier(), 2);
     let seat = game.turn();
-    let lead = doudizhu::rules::legal_plays(game.hand(seat), None)[0].cards;
+    let lead = vbcparter::rules::legal_plays(game.hand(seat), None)[0].cards;
     game.play(seat, lead).unwrap();
     assert!(game.show(HUMAN).is_err());
 
@@ -376,12 +376,12 @@ fn showing_cards_multiplies_by_when_it_happens() {
 }
 
 fn next_seat(seat: usize) -> usize {
-    doudizhu::game::next(seat)
+    vbcparter::game::next(seat)
 }
 
 #[test]
 fn cap_limits_the_multiplier() {
-    use doudizhu::scoring::{Doubles, settle};
+    use vbcparter::scoring::{Doubles, settle};
     let doubles = Doubles {
         grabs: 2,
         show: 6,
@@ -453,7 +453,7 @@ fn keys_grab_and_show_from_the_table() {
 
 #[test]
 fn numbers_group_by_four_digits() {
-    use doudizhu::presentation::{number, signed, stake};
+    use vbcparter::presentation::{number, signed, stake};
     for (value, text) in [
         (0, "0"),
         (9999, "9999"),
@@ -491,7 +491,7 @@ fn large_scores_use_grouped_numbers_on_the_table() {
 
 #[test]
 fn nickname_can_be_set_in_settings_and_shows_on_the_table() {
-    use doudizhu::{input::TextKey, persistence::Store, session::check_nickname};
+    use vbcparter::{input::TextKey, persistence::Store, session::check_nickname};
     let mut rng = StdRng::seed_from_u64(12);
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(dir.path()).unwrap();
@@ -562,9 +562,9 @@ fn nickname_can_be_set_in_settings_and_shows_on_the_table() {
 
 #[test]
 fn reset_all_data_needs_confirming_and_starts_over() {
-    use doudizhu::persistence::Store;
+    use vbcparter::persistence::Store;
     let mut rng = StdRng::seed_from_u64(13);
-    let today = doudizhu::day::today();
+    let today = vbcparter::day::today();
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(dir.path()).unwrap();
     let mut session = Session::from(Game::new(&mut rng));
@@ -652,7 +652,7 @@ fn reset_all_data_needs_confirming_and_starts_over() {
     assert_eq!(session.best_score(), 100);
     assert_eq!(session.players().len(), 16);
     for player in session.players() {
-        let persona = doudizhu::roster::find(&player.id).unwrap();
+        let persona = vbcparter::roster::find(&player.id).unwrap();
         assert!((persona.score[0]..=persona.score[1]).contains(&player.score));
         assert_eq!(player.banned_until, None);
     }

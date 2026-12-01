@@ -19,7 +19,7 @@ use crate::{
 /// How many DouZero alternatives each turn lists.
 const ALTERNATIVES: usize = 3;
 
-pub const FORMAT: &str = "doudizhu-game-1";
+pub const FORMAT: &str = "vbcparter-game-1";
 
 /// A file name for the export, unique per session and export time.
 pub fn file_name(session: &Session, unix_seconds: u64) -> String {

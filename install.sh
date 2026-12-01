@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs doudizhu from https://github.com/mangosteen-lab/vibe-code-partner
+# Installs vbcparter from https://github.com/mangosteen-lab/vibe-code-partner
 #
 #   curl -fsSL https://raw.githubusercontent.com/mangosteen-lab/vibe-code-partner/main/install.sh | sh
 #
@@ -10,16 +10,22 @@
 set -eu
 
 REPO="mangosteen-lab/vibe-code-partner"
-BIN="doudizhu"
+BIN="vbcparter"
+# The program's name before it was renamed; an old copy is removed.
+OLD_BIN="doudizhu"
 INSTALL_DIR="${VCP_INSTALL_DIR:-$HOME/.local/bin}"
 VERSION="${VCP_VERSION:-latest}"
 
 say() { printf '%s\n' "$*"; }
 fail() { printf 'install: %s\n' "$*" >&2; exit 1; }
 
-download() { # url file
+download() { # url file [quiet]
     if command -v curl >/dev/null 2>&1; then
-        curl -fsSL --retry 3 -o "$2" "$1"
+        if [ -n "${3:-}" ]; then
+            curl -fsL --retry 3 -o "$2" "$1" 2>/dev/null
+        else
+            curl -fsSL --retry 3 -o "$2" "$1"
+        fi
     elif command -v wget >/dev/null 2>&1; then
         wget -q -O "$2" "$1"
     else
@@ -65,12 +71,16 @@ from_release() {
     fi
     say "Downloading $asset ($VERSION)..."
     download "$base/$asset" "$TMP/$asset" || return 1
-    if download "$base/$asset.sha256" "$TMP/$asset.sha256"; then
+    if download "$base/$asset.sha256" "$TMP/$asset.sha256" quiet; then
         expected=$(cut -d ' ' -f 1 <"$TMP/$asset.sha256")
         actual=$(sha256 "$TMP/$asset")
-        if [ -n "$actual" ] && [ "$expected" != "$actual" ]; then
-            fail "checksum mismatch for $asset"
+        if [ -z "$actual" ]; then
+            say "Note: no sha256sum or shasum here, so the download was not verified."
+        elif [ "$expected" != "$actual" ]; then
+            fail "checksum mismatch for $asset; nothing was installed"
         fi
+    else
+        say "Note: could not fetch $asset.sha256, so the download was not verified."
     fi
     tar -xzf "$TMP/$asset" -C "$TMP"
     [ -f "$TMP/$BIN" ] || fail "$asset does not contain $BIN"
@@ -100,6 +110,10 @@ mkdir -p "$INSTALL_DIR"
 cp "$TMP/$BIN" "$INSTALL_DIR/.$BIN.new"
 chmod 755 "$INSTALL_DIR/.$BIN.new"
 mv -f "$INSTALL_DIR/.$BIN.new" "$INSTALL_DIR/$BIN"
+if [ -f "$INSTALL_DIR/$OLD_BIN" ]; then
+    rm -f "$INSTALL_DIR/$OLD_BIN"
+    say "Removed the old $INSTALL_DIR/$OLD_BIN (now called $BIN; saved games carry over)."
+fi
 
 say "Installed $("$INSTALL_DIR/$BIN" --version) to $INSTALL_DIR/$BIN"
 case ":$PATH:" in

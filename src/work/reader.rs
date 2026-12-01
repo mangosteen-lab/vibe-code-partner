@@ -86,7 +86,7 @@ pub fn stories() -> &'static [Article] {
 
 // ------------------------------------------------------------------- news
 
-/// The feeds read by default. `DOUDIZHU_NEWS_FEEDS` (comma-separated URLs)
+/// The feeds read by default. `VBCPARTER_NEWS_FEEDS` (comma-separated URLs)
 /// replaces them.
 pub const FEEDS: [&str; 5] = [
     "https://feeds.bbci.co.uk/news/world/rss.xml",
@@ -100,7 +100,7 @@ pub const FEEDS: [&str; 5] = [
 pub const SUMMARY_WORDS: usize = 90;
 
 pub fn feeds() -> Vec<String> {
-    match std::env::var("DOUDIZHU_NEWS_FEEDS") {
+    match std::env::var("VBCPARTER_NEWS_FEEDS") {
         Ok(list) if !list.trim().is_empty() => list
             .split(',')
             .map(|url| url.trim().to_owned())
@@ -370,7 +370,7 @@ fn fetch_feed(agent: &ureq::Agent, url: &str) -> Result<Vec<Article>, String> {
 pub fn fetch_news(urls: &[String]) -> Result<Vec<Article>, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(15)))
-        .user_agent("doudizhu-reader")
+        .user_agent("vbcparter")
         .build()
         .into();
     let mut feeds = Vec::new();

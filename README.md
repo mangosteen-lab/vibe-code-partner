@@ -1,4 +1,4 @@
-# Dou Dizhu
+# vbcparter
 
 An offline, three-player Dou Dizhu game for Rust and Ratatui. Your ID is ME. The two opponents use their own cards and public table information.
 
@@ -10,14 +10,14 @@ On Linux or macOS (x86_64 or arm64), install the latest release to `~/.local/bin
 curl -fsSL https://raw.githubusercontent.com/mangosteen-lab/vibe-code-partner/main/install.sh | sh
 ```
 
-Then run `doudizhu`, or `doudizhu --work` for work mode. To upgrade to a newer release, or to uninstall:
+Then run `vbcparter`, or `vbcparter --work` for work mode. To upgrade to a newer release, or to uninstall:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/mangosteen-lab/vibe-code-partner/main/upgrade.sh | sh
 curl -fsSL https://raw.githubusercontent.com/mangosteen-lab/vibe-code-partner/main/uninstall.sh | sh
 ```
 
-Uninstalling keeps your saved games and settings; add `-s -- --purge` after `sh` to delete them too. Set `VCP_INSTALL_DIR` to install somewhere else, `VCP_VERSION` (for example `v0.1.0`) to pick a release, or `VCP_FROM_SOURCE=1` to build with cargo. On other platforms the installer builds from source when cargo is available.
+Uninstalling keeps your saved games and settings; add `-s -- --purge` after `sh` to delete them too. Set `VCP_INSTALL_DIR` to install somewhere else, `VCP_VERSION` (for example `v0.2.0`) to pick a release, or `VCP_FROM_SOURCE=1` to build with cargo. On other platforms the installer builds from source when cargo is available.
 
 To publish a release, push a tag such as `v0.1.0`; GitHub Actions builds the binaries and attaches them to the release.
 
@@ -27,7 +27,7 @@ Run `make run` to build and launch the game. To build a standalone executable:
 
 ```sh
 cargo build --release --locked
-./target/release/doudizhu
+./target/release/vbcparter
 ```
 
 Building requires Rust 1.89 or newer and access to the crate dependencies. Once the crates are cached, add `--offline` to build without network access. The release executable runs on its own in a terminal.
@@ -89,18 +89,18 @@ The result screen announces a title change.
 
 The game saves after each completed turn and each settings change. Restarting restores the session, cumulative scores, and recorded results. Rank selections are temporary. Older saves retain their scores and current session. Profile shows how many sessions have result details for calculating the success rate.
 
-After a session ends, press `E` to export it as JSON to the `exports` folder in the save directory, for example `~/.local/state/doudizhu/exports/game-0003-1764150000.json`. The export holds the deal, the auction and every turn with the hand before it, together with DouZero's top three choices and scores and the Standard AI's choice. Its `transcript` lists the session line by line and notes where either AI would have played differently. Sessions saved before this feature have no recorded deal and cannot be exported.
+After a session ends, press `E` to export it as JSON to the `exports` folder in the save directory, for example `~/.local/state/vbcparter/exports/game-0003-1764150000.json`. The export holds the deal, the auction and every turn with the hand before it, together with DouZero's top three choices and scores and the Standard AI's choice. Its `transcript` lists the session line by line and notes where either AI would have played differently. Sessions saved before this feature have no recorded deal and cannot be exported.
 
-Set `DOUDIZHU_STATE_DIR` to choose the save directory. The Unix default is `$XDG_STATE_HOME/doudizhu`, or `~/.local/state/doudizhu` when that variable is unset. Windows uses `%LOCALAPPDATA%\doudizhu`.
+Set `VBCPARTER_STATE_DIR` to choose the save directory. The Unix default is `$XDG_STATE_HOME/vbcparter`, or `~/.local/state/vbcparter` when that variable is unset. Windows uses `%LOCALAPPDATA%\vbcparter`. Saves from before the program was renamed, in a `doudizhu` directory there, move to the new one the first time it starts.
 
 The auction ends at a bid of three or when two players pass after a bid. The two other players may then grab (抢地主) in turn, and if either grabs, the original bidder may grab back. The last to grab becomes L. Three opening passes redeal. Once L is assigned, the three reserve cards become public and are added to L's available cards. The result screen shows what each ID has left. Four-of-a-kind with two singles requires distinct wing ranks. Airplane single wings may share a rank. The two jokers may be played together as a rocket.
 
 ## Work mode
 
-Press F6, or start with `./target/release/doudizhu --work`, to split the screen into three panels:
+Press F6, or start with `./target/release/vbcparter --work`, to split the screen into three panels:
 
 - **Terminal** (left half): your `$SHELL` in a pseudo-terminal. Start any program there, such as `claude`, `vim` or `htop`. Shift+PgUp/PgDn or the mouse wheel scroll back through its history. When the shell exits, press Enter to start a new one.
-- **Reader** (right top): short things to read, one at a time, on two tabs. **News** fetches the latest headlines and summaries online from BBC News, NPR, Al Jazeera, The New York Times and The Guardian, mixed together, and cuts each summary to about 90 words. **Stories** holds 358 famous little stories, built into the executable: Aesop's fables (The Fox and the Grapes, The Hare and the Tortoise…) mixed with Grimm and Andersen fairy tales (The Frog-Prince, The Emperor's New Clothes, The Little Match Girl…). Press `n` or Right for the next one and `p` or Left for the previous one. Up/Down, PgUp/PgDn and Space scroll, and Space at the end of a piece moves on to the next one. Tab switches tabs, and `r` fetches the news again, or picks a random story. Set `DOUDIZHU_NEWS_FEEDS` to a comma-separated list of RSS or Atom feed URLs to read other news.
+- **Reader** (right top): short things to read, one at a time, on two tabs. **News** fetches the latest headlines and summaries online from BBC News, NPR, Al Jazeera, The New York Times and The Guardian, mixed together, and cuts each summary to about 90 words. **Stories** holds 358 famous little stories, built into the executable: Aesop's fables (The Fox and the Grapes, The Hare and the Tortoise…) mixed with Grimm and Andersen fairy tales (The Frog-Prince, The Emperor's New Clothes, The Little Match Girl…). Press `n` or Right for the next one and `p` or Left for the previous one. Up/Down, PgUp/PgDn and Space scroll, and Space at the end of a piece moves on to the next one. Tab switches tabs, and `r` fetches the news again, or picks a random story. Set `VBCPARTER_NEWS_FEEDS` to a comma-separated list of RSS or Atom feed URLs to read other news.
 
   **Translate to Chinese:** click a word, or drag across several, and the Chinese translation appears in a box at the bottom of the reader. A single word also shows its pronunciation and its meanings by part of speech. With the keyboard, press `v` to put a cursor on the first word of the page: Left/Right move it by a word and Up/Down by a line, Shift+arrows extend the selection, Enter translates, and Esc finishes. Esc closes the translation. Translation needs a network connection. The selected text is sent to Google Translate, or to MyMemory if Google does not answer. Translations are remembered until you quit.
 - **Arena** (right bottom): the Dou Dizhu game, with all its usual keys.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Upgrades doudizhu to the latest release, if a newer one is out.
+# Upgrades vbcparter to the latest release, if a newer one is out.
 #
 #   curl -fsSL https://raw.githubusercontent.com/mangosteen-lab/vibe-code-partner/main/upgrade.sh | sh
 #
@@ -8,7 +8,7 @@
 set -eu
 
 REPO="mangosteen-lab/vibe-code-partner"
-BIN="doudizhu"
+BIN="vbcparter"
 RAW="https://raw.githubusercontent.com/$REPO/main"
 
 say() { printf '%s\n' "$*"; }
@@ -24,19 +24,29 @@ fetch() { # url, to standard output
     fi
 }
 
+# The program's name before it was renamed; such a copy is upgraded too.
+OLD_BIN="doudizhu"
+
 if [ -n "${VCP_INSTALL_DIR:-}" ]; then
     INSTALL_DIR="$VCP_INSTALL_DIR"
 elif current_path=$(command -v "$BIN" 2>/dev/null) && [ -n "$current_path" ]; then
     INSTALL_DIR=$(dirname "$current_path")
+elif old_path=$(command -v "$OLD_BIN" 2>/dev/null) && [ -n "$old_path" ]; then
+    INSTALL_DIR=$(dirname "$old_path")
 else
     INSTALL_DIR="$HOME/.local/bin"
 fi
 
-[ -x "$INSTALL_DIR/$BIN" ] ||
+current=""
+if [ -x "$INSTALL_DIR/$BIN" ]; then
+    current=$("$INSTALL_DIR/$BIN" --version 2>/dev/null | awk '{print $2}') || current=""
+elif [ -x "$INSTALL_DIR/$OLD_BIN" ]; then
+    say "Found $INSTALL_DIR/$OLD_BIN, the program's earlier name; it will be replaced by $BIN."
+else
     fail "$BIN is not installed in $INSTALL_DIR; install it with:
   curl -fsSL $RAW/install.sh | sh"
+fi
 
-current=$("$INSTALL_DIR/$BIN" --version 2>/dev/null | awk '{print $2}') || current=""
 latest=$(fetch "https://api.github.com/repos/$REPO/releases/latest" |
     sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1)
 [ -n "$latest" ] || fail "could not find the latest release of $REPO"

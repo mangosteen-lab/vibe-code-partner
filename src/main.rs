@@ -12,7 +12,8 @@ use crossterm::{
     execute,
     terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
 };
-use doudizhu::{
+use ratatui::{Terminal, backend::CrosstermBackend};
+use vbcparter::{
     game::Game,
     input::{App, Command, Effect, decode, decode_text},
     persistence::Store,
@@ -20,7 +21,6 @@ use doudizhu::{
     tui,
     work::{GameInput, Outcome, Saved, Work},
 };
-use ratatui::{Terminal, backend::CrosstermBackend};
 
 struct Screen {
     terminal: Terminal<CrosstermBackend<Stdout>>,
@@ -157,7 +157,7 @@ fn game_input(
             None => return Ok(Next::Continue),
         },
     };
-    app.today = doudizhu::day::today();
+    app.today = vbcparter::day::today();
     match app.handle(command, rng, &mut save) {
         Effect::Quit => return Ok(Next::Quit),
         Effect::Continue => {}
@@ -171,7 +171,7 @@ fn game_input(
             #[cfg(not(unix))]
             {
                 let _ = screen;
-                app.message = doudizhu::presentation::label::SUSPEND_UNAVAILABLE.into();
+                app.message = vbcparter::presentation::label::SUSPEND_UNAVAILABLE.into();
             }
         }
     }
@@ -202,7 +202,7 @@ fn run() -> io::Result<()> {
     };
     // A new day resets the scores now if the saved deal has not started, and
     // the roster brings back players whose ban is over and fills any seat.
-    let today = doudizhu::day::today();
+    let today = vbcparter::day::today();
     session.refresh_day(today);
     let notes = session.refresh_players(today, &mut rng);
     store.save(&session)?;
@@ -347,22 +347,22 @@ fn run() -> io::Result<()> {
 }
 
 const HELP: &str = "\
-Dou Dizhu, with a work mode of terminal, reader and game side by side.
+vbcparter: Dou Dizhu, with a work mode of terminal, reader and game side by side.
 
-Usage: doudizhu [--work]
+Usage: vbcparter [--work]
 
 Options:
   --work         Start in work mode (F6 switches at any time)
   -V, --version  Print the version
   -h, --help     Print this help
 
-Saves go to $DOUDIZHU_STATE_DIR, or $XDG_STATE_HOME/doudizhu, or ~/.local/state/doudizhu.";
+Saves go to $VBCPARTER_STATE_DIR, or $XDG_STATE_HOME/vbcparter, or ~/.local/state/vbcparter.";
 
 fn main() -> std::process::ExitCode {
     for arg in std::env::args().skip(1) {
         match arg.as_str() {
             "-V" | "--version" => {
-                println!("doudizhu {}", env!("CARGO_PKG_VERSION"));
+                println!("vbcparter {}", env!("CARGO_PKG_VERSION"));
                 return std::process::ExitCode::SUCCESS;
             }
             "-h" | "--help" => {
@@ -371,7 +371,7 @@ fn main() -> std::process::ExitCode {
             }
             "--work" => {}
             other => {
-                eprintln!("doudizhu: unknown option {other}\n\n{HELP}");
+                eprintln!("vbcparter: unknown option {other}\n\n{HELP}");
                 return std::process::ExitCode::FAILURE;
             }
         }
@@ -379,7 +379,7 @@ fn main() -> std::process::ExitCode {
     match run() {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("doudizhu: {error}");
+            eprintln!("vbcparter: {error}");
             std::process::ExitCode::FAILURE
         }
     }
