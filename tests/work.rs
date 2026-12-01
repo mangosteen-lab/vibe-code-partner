@@ -495,13 +495,16 @@ fn programs_run_in_a_pseudo_terminal() {
     let dirty = Arc::new(AtomicBool::new(false));
     let mut pty = Pty::spawn(
         "/bin/sh",
-        &["-c", "stty size; tput cols 2>/dev/null; cat"],
+        &["-c", "stty size; echo ready; exec cat"],
         12,
         34,
         dirty.clone(),
     )
     .unwrap();
     assert!(wait_for(&pty, "12 34").contains("12 34"));
+    // Type only once the shell is about to start cat, so the echo comes
+    // after everything the shell prints.
+    assert!(wait_for(&pty, "ready").contains("ready"));
     pty.write(b"typed\r");
     assert!(wait_for(&pty, "typed\ntyped").contains("typed\ntyped"));
     assert!(dirty.load(std::sync::atomic::Ordering::Acquire));

@@ -196,7 +196,7 @@ mod unix {
         ) -> io::Result<Self> {
             let mut master_fd = -1;
             let mut slave_fd = -1;
-            let size = winsize(rows, cols);
+            let mut size = winsize(rows, cols);
             // SAFETY: openpty writes two descriptors it opens; the name and
             // termios pointers may be null.
             let result = unsafe {
@@ -205,7 +205,8 @@ mod unix {
                     &mut slave_fd,
                     std::ptr::null_mut(),
                     std::ptr::null_mut(),
-                    &size,
+                    // A mutable pointer on macOS, a const one on Linux.
+                    &raw mut size,
                 )
             };
             if result != 0 {
