@@ -1,0 +1,19 @@
+DouZero pretrained card-play models (ADP objective)
+
+Source project: https://github.com/kwai/DouZero (Kuaishou AI Platform),
+licensed under the Apache License 2.0; see LICENSE in this directory.
+Paper: "DouZero: Mastering DouDizhu with Self-Play Deep Reinforcement
+Learning", ICML 2021, https://arxiv.org/abs/2106.06135
+
+The checkpoints were downloaded from the mirror
+https://huggingface.co/palemoky/douzero-baselines (checkpoints/douzero_ADP),
+because the official Google Drive / Baidu links were not reachable.
+SHA-256 of the downloaded files:
+  landlord.ckpt       6f2971813495e9c509cbd4a101213c49587472942fa0f018d04c139a6a647c2d
+  landlord_up.ckpt    7fb7c495ff095db2ddadd8f9f8fd53cad840211578dabc83bbcc8d75085f843e
+  landlord_down.ckpt  c173dbe30258f19b6392c30ab1e330b6b3090bbd9ccdc89a9b18123a6ab6e2d9
+
+Modification: the PyTorch checkpoints were converted, without changing any
+value, into the plain float32 format read by src/douzero.rs, using
+tools/convert_douzero.py. tools/check_douzero.py confirms the Rust port
+reproduces the original network's scores.
