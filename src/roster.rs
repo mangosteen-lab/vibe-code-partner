@@ -20,7 +20,7 @@ pub enum Trait {
     Team,
     /// After losing a session, bids rashly and plays like the Standard AI.
     Tilt,
-    /// Takes a moment to think before each move.
+    /// Thinks long before each move (see `Persona::think`).
     Slow,
 }
 
@@ -49,11 +49,19 @@ pub struct Persona {
     /// Added to the hand strength needed to bid or grab; negative bids more.
     pub bid_shift: i16,
     pub style: Style,
+    /// The fewest and most seconds the persona takes over a move, within
+    /// 1 to 15. Without it, Tempo players are quick and Slow ones slow.
+    #[serde(default)]
+    pub think: Option<[u8; 2]>,
     pub traits: Vec<Trait>,
 }
 
 /// The score from which a persona plays with DouZero.
 pub const EXPERT_FROM: i64 = 1000;
+
+/// The shortest and longest an AI player thinks over a move, in seconds.
+pub const MIN_THINK: u8 = 1;
+pub const MAX_THINK: u8 = 15;
 
 /// How often a bluffing persona takes its second choice.
 pub const BLUFF_CHANCE: f64 = 0.15;
@@ -67,6 +75,19 @@ impl Persona {
         } else {
             Engine::Standard
         }
+    }
+
+    /// The persona's thinking time range in seconds, within 1 to 15.
+    pub fn think_range(&self) -> (f64, f64) {
+        let [low, high] = self.think.unwrap_or(if self.has(Trait::Slow) {
+            [6, 15]
+        } else if self.has(Trait::Tempo) {
+            [1, 3]
+        } else {
+            [2, 7]
+        });
+        let low = f64::from(low.clamp(MIN_THINK, MAX_THINK));
+        (low, f64::from(high.clamp(MIN_THINK, MAX_THINK)).max(low))
     }
 
     pub fn has(&self, quirk: Trait) -> bool {

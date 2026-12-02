@@ -156,6 +156,7 @@ fn table(app: &App, theme: Theme, width: usize, height: usize) -> Vec<Line<'stat
     let doubles = doubles_line(app, column);
     let mut lines = vec![header];
     let available = available(app, theme, column);
+    let counter = counter(app, theme, width, column);
     let mut reserve = game
         .revealed_bottom()
         .map(|cards| field(label::RESERVE, cards.display(), column));
@@ -273,6 +274,7 @@ fn table(app: &App, theme: Theme, width: usize, height: usize) -> Vec<Line<'stat
                 lines.push(context);
             }
             lines.extend(shown_line(app, column));
+            lines.extend(counter);
         }
         if let Some(reserve) = reserve {
             lines.push(separator(width));
@@ -294,6 +296,7 @@ fn table(app: &App, theme: Theme, width: usize, height: usize) -> Vec<Line<'stat
         if !finished {
             lines.push(available);
         }
+        lines.extend(counter);
         lines.extend(details);
         lines.push(separator(width));
         lines.extend(shortcuts(controls, width));
@@ -313,6 +316,7 @@ fn participants(app: &App, theme: Theme, width: usize) -> Vec<Line<'static>> {
         label::LAST
     };
     let seats = [1, 2, HUMAN];
+    let thinking = app.thinking_left(std::time::Instant::now());
     let active = |seat: usize| !matches!(phase, Phase::Finished(_)) && game.turn() == seat;
     let actions = seats.map(|seat| {
         if let Some(hands) = remaining {
@@ -324,6 +328,8 @@ fn participants(app: &App, theme: Theme, width: usize) -> Vec<Line<'static>> {
             }
         } else if active(seat) && seat == HUMAN {
             label::READY.to_owned()
+        } else if let Some(left) = thinking.filter(|_| active(seat)) {
+            format!("{} {left}s", label::THINKING)
         } else {
             match last[seat] {
                 Action::None => label::EMPTY.to_owned(),
@@ -412,6 +418,48 @@ fn participants(app: &App, theme: Theme, width: usize) -> Vec<Line<'static>> {
 fn pad(text: &str, width: usize) -> String {
     let used = UnicodeWidthStr::width(text);
     format!("{text}{}", " ".repeat(width.saturating_sub(used)))
+}
+
+/// The card counter: each rank, and below it how many of that rank are still
+/// out (not in your hand, not played). Ranks that are all gone show "-".
+/// Narrow panels get the grid on its own lines, split in two if need be.
+fn counter(app: &App, theme: Theme, width: usize, column: usize) -> Vec<Line<'static>> {
+    let game = app.game();
+    if !app.session().settings.card_counter || matches!(game.phase(), Phase::Finished(_)) {
+        return Vec::new();
+    }
+    let unseen = game.unseen(HUMAN);
+    let grid = |ranks: std::ops::Range<usize>, label: String| {
+        let indent = " ".repeat(label.len());
+        let mut names = vec![Span::raw(label)];
+        let mut counts = vec![Span::raw(indent)];
+        for rank in ranks {
+            let left = unseen.0[rank];
+            let style = theme.count(left);
+            names.push(Span::styled(format!("{} ", RANKS[rank]), style));
+            let count = if left == 0 {
+                "-".to_owned()
+            } else {
+                left.to_string()
+            };
+            counts.push(Span::styled(format!("{count} "), style));
+        }
+        [Line::from(names), Line::from(counts)]
+    };
+    let all = RANKS.len();
+    let label = field_label(label::COUNTER, column);
+    if label.len() + 2 * all <= width {
+        return grid(0..all, label).to_vec();
+    }
+    let mut lines = vec![Line::styled(label::COUNTER, theme.heading())];
+    if 2 * all <= width {
+        lines.extend(grid(0..all, String::new()));
+    } else {
+        let half = all.div_ceil(2);
+        lines.extend(grid(0..half, String::new()));
+        lines.extend(grid(half..all, String::new()));
+    }
+    lines
 }
 
 fn available(app: &App, theme: Theme, column: usize) -> Line<'static> {
@@ -571,6 +619,16 @@ fn settings(app: &App, theme: Theme, width: usize) -> Vec<Line<'static>> {
             column,
         )),
     }
+    lines.push(field(
+        &format!("6 {}", label::COUNTER),
+        presentation::switch(settings.card_counter),
+        column,
+    ));
+    lines.push(field(
+        &format!("7 {}", label::AI_PACE),
+        presentation::pace(settings.pace),
+        column,
+    ));
     lines.push(Line::styled(
         format!("9 {}", label::RESET_ALL),
         if app.reset_step > 0 {

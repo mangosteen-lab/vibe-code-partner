@@ -222,8 +222,10 @@ fn run() -> io::Result<()> {
     let mut screen = Screen::open(work_active)?;
     let mut redraw = true;
     let mut retry_ai = true;
-    // When the AI to move may play, after a Slow persona's pause.
-    let mut ai_due: Option<Instant> = None;
+    // When the AI to move plays, after thinking it over.
+    let mut ai_due: Option<Instant>;
+    // The thinking countdown last drawn.
+    let mut shown_left: Option<u64> = None;
     loop {
         #[cfg(unix)]
         {
@@ -237,9 +239,9 @@ fn run() -> io::Result<()> {
             }
         }
         if retry_ai && app.has_ai_turn() {
-            let due = *ai_due.get_or_insert_with(|| Instant::now() + app.thinking_pause());
-            if Instant::now() >= due {
-                ai_due = None;
+            let now = Instant::now();
+            ai_due = app.ai_due(now, &mut rng);
+            if ai_due.is_some_and(|due| now >= due) {
                 redraw = true;
                 let mut save = |session: &Session| store.save(session);
                 if !app.advance_ai(&mut rng, &mut save) {
@@ -247,8 +249,15 @@ fn run() -> io::Result<()> {
                 }
                 continue;
             }
+            // The thinking countdown shows whole seconds.
+            let left = app.thinking_left(now);
+            if left != shown_left {
+                shown_left = left;
+                redraw = true;
+            }
         } else {
             ai_due = None;
+            shown_left = None;
         }
         if work_active && work.take_dirty() {
             redraw = true;
@@ -329,12 +338,6 @@ fn run() -> io::Result<()> {
         if let Some(input) = input {
             redraw = true;
             retry_ai = true;
-            if !matches!(
-                input,
-                GameInput::Command(Command::ScrollUp | Command::ScrollDown)
-            ) {
-                ai_due = None;
-            }
             if let Next::Quit = game_input(&mut app, input, &mut rng, &store, &mut screen)? {
                 break;
             }

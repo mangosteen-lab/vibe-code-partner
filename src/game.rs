@@ -352,6 +352,17 @@ impl Game {
     pub fn remaining_hands(&self) -> Option<[Cards; SEATS]> {
         matches!(self.phase, Phase::Finished(_)).then_some(self.hands)
     }
+    /// Every card played so far this session.
+    pub fn played(&self) -> Cards {
+        self.played
+    }
+    /// The cards `seat` cannot see: not in its hand and not played yet.
+    pub fn unseen(&self, seat: usize) -> Cards {
+        let mut unseen = DECK;
+        unseen.take(self.played);
+        unseen.take(self.hands[seat]);
+        unseen
+    }
     pub fn counts(&self) -> [usize; SEATS] {
         self.hands.map(Cards::len)
     }

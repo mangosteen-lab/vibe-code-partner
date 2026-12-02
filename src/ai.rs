@@ -187,6 +187,17 @@ fn choose_from(view: &PlayerView, recommendations: Vec<Play>, style: Style) -> O
                 .into_iter()
                 .find(|play| !can_finish_short(play.combo, count, unseen));
         }
+        // When the landlord is down to one or two cards, take the lead with a
+        // play it cannot answer, so this farmer can keep leading combos the
+        // landlord cannot beat. A teammate about to go out is left alone.
+        if let Some(landlord) = view.landlord {
+            let left = view.counts[landlord];
+            if left <= 2 && view.counts[target.seat] > 2 {
+                return recommendations
+                    .into_iter()
+                    .find(|play| !play.combo.explosive() && !can_answer(play.combo, left, unseen));
+            }
+        }
         return None;
     }
     // Bombing an opponent far from going out is saved for later, unless the
@@ -235,6 +246,24 @@ fn can_finish_short(target: Combo, count: usize, unseen: Cards) -> bool {
                     && unseen.0[BIG_JOKER] == 1)
         }
         _ => false,
+    }
+}
+
+/// Whether a player holding `count` (one or two) of the unseen cards could
+/// beat `combo`. Unseen cards may sit with the teammate too, so this errs on
+/// the side of caution.
+fn can_answer(combo: Combo, count: usize, unseen: Cards) -> bool {
+    let rocket = count >= 2 && unseen.0[SMALL_JOKER] == 1 && unseen.0[BIG_JOKER] == 1;
+    let higher = |copies: u8| {
+        unseen.0[(combo.high + 1)..]
+            .iter()
+            .any(|&have| have >= copies)
+    };
+    match combo.kind {
+        Kind::Single => count >= 1 && higher(1),
+        Kind::Pair => rocket || (count >= 2 && higher(2)),
+        Kind::Rocket => false,
+        _ => rocket,
     }
 }
 

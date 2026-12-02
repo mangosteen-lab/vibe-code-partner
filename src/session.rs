@@ -36,6 +36,17 @@ pub enum Appearance {
     Monochrome,
 }
 
+/// How long AI players take over their moves.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub enum Pace {
+    /// Each player thinks for 1 to 15 seconds, as its character and the
+    /// position suggest.
+    #[default]
+    Natural,
+    /// AI players move at once.
+    Quick,
+}
+
 /// The base each bid is multiplied by. Ten makes the bids worth 10/20/30.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub enum Stake {
@@ -142,6 +153,10 @@ pub struct Settings {
     pub appearance: Appearance,
     pub stake: Stake,
     pub cap: Cap,
+    /// Shows how many of each rank are still out: not in your hand and not
+    /// played yet.
+    pub card_counter: bool,
+    pub pace: Pace,
 }
 
 /// A title earned from the cumulative score, from Lv1 to Lv8.

@@ -660,3 +660,203 @@ fn reset_all_data_needs_confirming_and_starts_over() {
     assert_eq!(session.nickname(), "Sosohu");
     assert_eq!(session.settings.appearance, Appearance::Monochrome);
 }
+
+#[test]
+fn card_counter_is_off_until_turned_on_in_settings() {
+    let mut rng = StdRng::seed_from_u64(71);
+    let mut game = Game::new(&mut rng);
+    // Bid until someone is landlord, then let the first player lead.
+    while game.phase() != Phase::Playing {
+        match game.phase() {
+            Phase::Bidding => game.bid(game.turn(), 3, &mut rng).unwrap(),
+            Phase::Grabbing => game.grab(game.turn(), false).unwrap(),
+            _ => unreachable!(),
+        }
+    }
+    let leader = game.turn();
+    let mut lead = Cards::default();
+    lead.0[game.hand(leader).ranks().next().unwrap()] = 1;
+    game.play(leader, lead).unwrap();
+
+    // What ME cannot see: the deck less ME's hand and the played card.
+    let unseen = game.unseen(HUMAN);
+    assert_eq!(unseen.len(), 54 - game.hand(HUMAN).len() - 1);
+    assert_eq!(game.played(), lead);
+
+    let mut app = App::new(game.clone());
+    let mut save = |_: &Session| Ok(());
+    assert!(!screen_text(&mut app, 64, 24).contains("Counter"));
+
+    app.handle(key(KeyCode::F(3)), &mut rng, &mut save);
+    assert!(screen_text(&mut app, 64, 24).contains("6 Counter   Off"));
+    app.handle(Command::Rank('6'), &mut rng, &mut save);
+    assert!(app.session().settings.card_counter);
+    assert!(screen_text(&mut app, 64, 24).contains("6 Counter   On"));
+    app.handle(key(KeyCode::Esc), &mut rng, &mut save);
+
+    let screen = screen_text(&mut app, 64, 30);
+    let lines: Vec<&str> = screen.lines().collect();
+    let at = lines
+        .iter()
+        .position(|line| line.starts_with("Counter"))
+        .expect(&screen);
+    assert_eq!(lines[at], "Counter     3 4 5 6 7 8 9 T J Q K A 2 N M");
+    let expected: Vec<String> = unseen
+        .0
+        .iter()
+        .map(|&left| {
+            if left == 0 {
+                "-".into()
+            } else {
+                left.to_string()
+            }
+        })
+        .collect();
+    assert_eq!(lines[at + 1].trim(), expected.join(" "));
+
+    // A narrow panel splits the grid in two rows of ranks.
+    let narrow = screen_text(&mut app, 24, 40);
+    assert!(narrow.contains("3 4 5 6 7 8 9 T"), "{narrow}");
+    assert!(narrow.contains("J Q K A 2 N M"), "{narrow}");
+}
+
+#[test]
+fn old_settings_load_with_the_card_counter_off() {
+    let settings: vbcparter::session::Settings =
+        serde_json::from_str(r#"{"level":"Expert","appearance":"Auto","stake":"One","cap":"X8"}"#)
+            .unwrap();
+    assert!(!settings.card_counter);
+}
+
+#[test]
+fn card_counter_colors_go_from_red_to_plain() {
+    let theme = Theme::new(Appearance::Auto, true);
+    let colors: Vec<_> = (0..=4).map(|left| theme.count(left).fg).collect();
+    assert_eq!(
+        colors,
+        [
+            None,
+            Some(Color::Indexed(78)),
+            Some(Color::Indexed(220)),
+            Some(Color::Indexed(208)),
+            Some(Color::Indexed(196)),
+        ]
+    );
+    // Monochrome keeps the plain look: bold while any are out.
+    let plain = Theme::new(Appearance::Monochrome, true);
+    assert_eq!(plain.count(4).fg, None);
+    assert_eq!(plain.count(0), ratatui::style::Style::new());
+}
+
+#[test]
+fn farmer_takes_the_lead_from_its_teammate_when_the_landlord_is_nearly_out() {
+    // Round 35 of a real session: ME led 4,4, the landlord P1 holds one card,
+    // and P2 used to pass with J,J in hand.
+    let at = |landlord_left: usize, teammate_left: usize| PlayerView {
+        seat: 2,
+        hand: cards("4567789TTJJ"),
+        counts: [teammate_left, landlord_left, 11],
+        landlord: Some(1),
+        high_bid: 3,
+        bidder: Some(1),
+        revealed_bottom: None,
+        target: Some(Target {
+            seat: HUMAN,
+            cards: cards("44"),
+        }),
+        played: Cards::default(),
+        shown: None,
+        history: Vec::new(),
+    };
+    let play = ai::choose(&at(1, 8)).expect("beats the teammate's pair");
+    assert_eq!(play.cards.len(), 2);
+    assert!(play.cards == cards("JJ") || play.cards == cards("TT") || play.cards == cards("77"));
+
+    // Otherwise the teammate's play still stands.
+    assert!(ai::choose(&at(10, 8)).is_none());
+    // And a teammate about to go out is left alone.
+    assert!(ai::choose(&at(1, 2)).is_none());
+}
+
+#[test]
+fn ai_players_think_as_long_as_their_character_suggests() {
+    use std::time::{Duration, Instant};
+    use vbcparter::roster::{self, find};
+
+    for persona in roster::roster() {
+        let (low, high) = persona.think_range();
+        assert!((1.0..=15.0).contains(&low) && low <= high && high <= 15.0);
+    }
+    let quick = find("ren-shuai").unwrap().think_range();
+    let slow = find("ke-jie").unwrap().think_range();
+    assert!(quick.1 < slow.0, "Ren Shuai is fast, Ke Jie deliberate");
+
+    let mut rng = StdRng::seed_from_u64(81);
+    let mut game;
+    loop {
+        game = Game::new(&mut rng);
+        if game.turn() != HUMAN {
+            break;
+        }
+    }
+    let mut app = App::new(game);
+    let seat = app.game().turn();
+    let (low, high) = app.session().persona(seat).unwrap().think_range();
+    for _ in 0..50 {
+        let secs = app.think_time(&mut rng).as_secs_f64();
+        // The auction takes at most 40% of the persona's range.
+        assert!(secs >= low.max(1.0) - 1e-9 && secs <= low + 0.4 * (high - low) + 0.05);
+    }
+
+    // The time is drawn once per move: a key meanwhile does not restart it.
+    let now = Instant::now();
+    let due = app.ai_due(now, &mut rng).unwrap();
+    let mut save = |_: &Session| Ok(());
+    app.handle(key(KeyCode::Char('3')), &mut rng, &mut save);
+    assert_eq!(
+        app.ai_due(now + Duration::from_millis(300), &mut rng),
+        Some(due)
+    );
+    let left = app.thinking_left(now).unwrap();
+    assert!((1..=15).contains(&left));
+    assert!(screen_text(&mut app, 64, 24).contains("Thinking "));
+
+    // Quick pace in Settings makes them move at once.
+    app.handle(key(KeyCode::F(3)), &mut rng, &mut save);
+    assert!(screen_text(&mut app, 64, 24).contains("7 AI pace   Natural (1-15s)"));
+    app.handle(Command::Rank('7'), &mut rng, &mut save);
+    assert_eq!(app.think_time(&mut rng), Duration::ZERO);
+}
+
+#[test]
+fn a_forced_pass_takes_one_second() {
+    let mut rng = StdRng::seed_from_u64(91);
+    // Find a play where the AI to move cannot beat the target.
+    for _ in 0..400 {
+        let mut game = Game::new(&mut rng);
+        while game.phase() != Phase::Playing {
+            match game.phase() {
+                Phase::Bidding => game.bid(game.turn(), 3, &mut rng).unwrap(),
+                Phase::Grabbing => game.grab(game.turn(), false).unwrap(),
+                _ => unreachable!(),
+            }
+        }
+        // The leader plays its highest single.
+        let leader = game.turn();
+        let mut top = Cards::default();
+        top.0[game.hand(leader).ranks().last().unwrap()] = 1;
+        game.play(leader, top).unwrap();
+        let seat = game.turn();
+        if seat == HUMAN {
+            continue;
+        }
+        let target = game.target().unwrap().combo();
+        if !vbcparter::rules::legal_plays(game.hand(seat), Some(target)).is_empty() {
+            continue;
+        }
+        let app = App::new(game);
+        assert_eq!(app.think_time(&mut rng), std::time::Duration::from_secs(1));
+        return;
+    }
+    panic!("no forced pass found");
+}

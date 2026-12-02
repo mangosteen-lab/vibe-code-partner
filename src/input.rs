@@ -1,4 +1,7 @@
-use std::io;
+use std::{
+    io,
+    time::{Duration, Instant},
+};
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use rand::Rng;
@@ -11,7 +14,8 @@ use crate::{
     presentation::{feedback, label},
     roster::{self, Engine, Trait},
     rules::Play,
-    session::{Appearance, Level, NICKNAME_MAX, Session, Settings},
+    rules::legal_plays,
+    session::{Appearance, Level, NICKNAME_MAX, Pace, Session, Settings},
 };
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -111,6 +115,16 @@ pub struct App {
     /// How far Settings is through confirming a reset of all data: 0 not
     /// asked, 1 after the first 9, 2 after the second 9.
     pub reset_step: u8,
+    /// The AI move being thought over, and when it will be played.
+    thinking: Option<Thinking>,
+}
+
+/// An AI player thinking over a move.
+#[derive(Clone, Copy, Debug)]
+struct Thinking {
+    /// Which move: the session, the auction and play so far, and the seat.
+    key: (u64, usize, usize, usize),
+    due: Instant,
 }
 
 /// A key while typing a nickname.
@@ -152,6 +166,7 @@ impl App {
             today: crate::day::today(),
             editing: None,
             reset_step: 0,
+            thinking: None,
         }
     }
 
@@ -216,14 +231,82 @@ impl App {
         self.game().turn() != HUMAN && !matches!(self.game().phase(), Phase::Finished(_))
     }
 
-    /// How long the AI to move takes to think: a Slow persona pauses.
-    pub fn thinking_pause(&self) -> std::time::Duration {
-        let slow = self.has_ai_turn()
-            && self
-                .session
-                .persona(self.game().turn())
-                .is_some_and(|persona| persona.has(Trait::Slow));
-        std::time::Duration::from_millis(if slow { 700 } else { 0 })
+    fn move_key(&self) -> (u64, usize, usize, usize) {
+        let game = self.game();
+        (
+            game.round(),
+            game.auction().len(),
+            game.history().len(),
+            game.turn(),
+        )
+    }
+
+    /// When the AI to move will play. The first call for a move draws its
+    /// thinking time, from the player's character and the position; later
+    /// calls, such as after a key you press meanwhile, keep it.
+    pub fn ai_due(&mut self, now: Instant, rng: &mut impl Rng) -> Option<Instant> {
+        if !self.has_ai_turn() {
+            self.thinking = None;
+            return None;
+        }
+        let key = self.move_key();
+        if let Some(thinking) = self.thinking
+            && thinking.key == key
+        {
+            return Some(thinking.due);
+        }
+        let due = now + self.think_time(rng);
+        self.thinking = Some(Thinking { key, due });
+        Some(due)
+    }
+
+    /// The whole seconds left before the AI to move plays, while it thinks.
+    pub fn thinking_left(&self, now: Instant) -> Option<u64> {
+        let thinking = self.thinking.filter(|thinking| {
+            self.has_ai_turn() && thinking.key == self.move_key() && thinking.due > now
+        })?;
+        Some((thinking.due - now).as_millis().div_ceil(1000) as u64)
+    }
+
+    /// How long the AI to move thinks: within its persona's range, short for
+    /// the auction and forced moves, longer when it leads or the end is near.
+    pub fn think_time(&self, rng: &mut impl Rng) -> Duration {
+        if self.session.settings.pace == Pace::Quick || !self.has_ai_turn() {
+            return Duration::ZERO;
+        }
+        let game = self.game();
+        let seat = game.turn();
+        let Some(persona) = self.session.persona(seat) else {
+            return Duration::ZERO;
+        };
+        let (low, high) = persona.think_range();
+        let roll: f64 = rng.r#gen();
+        let share = match game.phase() {
+            Phase::Bidding | Phase::Grabbing => 0.4 * roll,
+            Phase::Playing => {
+                let hand = game.hand(seat);
+                let target = game.target().map(|target| target.combo());
+                let plays = legal_plays(hand, target);
+                if plays.is_empty() {
+                    // Nothing beats the target: passing takes no thought.
+                    return Duration::from_secs(u64::from(roster::MIN_THINK));
+                }
+                if plays.iter().any(|play| play.cards == hand) {
+                    // The whole hand goes out at once.
+                    0.15 * roll
+                } else if game.counts().iter().any(|&count| count <= 2) {
+                    0.4 + 0.6 * roll
+                } else if target.is_none() {
+                    0.2 + 0.8 * roll
+                } else {
+                    roll.powf(1.5)
+                }
+            }
+            Phase::Finished(_) => 0.0,
+        };
+        let seconds = (low + (high - low) * share)
+            .clamp(f64::from(roster::MIN_THINK), f64::from(roster::MAX_THINK));
+        Duration::from_millis((seconds * 10.0).round() as u64 * 100)
     }
 
     pub fn advance_ai(
@@ -510,6 +593,15 @@ impl App {
             }
             Command::Rank('4') => {
                 self.session.settings.cap = old.cap.next();
+            }
+            Command::Rank('6') => {
+                self.session.settings.card_counter = !old.card_counter;
+            }
+            Command::Rank('7') => {
+                self.session.settings.pace = match old.pace {
+                    Pace::Natural => Pace::Quick,
+                    Pace::Quick => Pace::Natural,
+                };
             }
             Command::Rank('5') => {
                 self.editing = Some(self.session.nickname().to_owned());

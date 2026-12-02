@@ -5,7 +5,7 @@ use crate::{
     personality,
     rules::Kind,
     scoring::Spring,
-    session::{Appearance, Level, Record, Title},
+    session::{Appearance, Level, Pace, Record, Title},
 };
 
 pub mod label {
@@ -91,6 +91,12 @@ pub mod label {
     pub const MONOCHROME: &str = "Monochrome";
     pub const STAKE: &str = "Stake";
     pub const CAP: &str = "Cap";
+    pub const COUNTER: &str = "Counter";
+    pub const AI_PACE: &str = "AI pace";
+    pub const NATURAL: &str = "Natural (1-15s)";
+    pub const QUICK: &str = "Quick";
+    pub const THINKING: &str = "Thinking";
+    pub const ON: &str = "On";
     pub const OFF: &str = "Off";
     pub const GRAB: &str = "Grab";
     pub const SHOW: &str = "Show";
@@ -199,6 +205,17 @@ pub fn level(level: Level) -> &'static str {
         Level::Relaxed => label::RELAXED,
         Level::Expert => label::EXPERT,
     }
+}
+
+pub fn pace(pace: Pace) -> &'static str {
+    match pace {
+        Pace::Natural => label::NATURAL,
+        Pace::Quick => label::QUICK,
+    }
+}
+
+pub fn switch(on: bool) -> &'static str {
+    if on { label::ON } else { label::OFF }
 }
 
 pub fn appearance(appearance: Appearance) -> &'static str {
@@ -348,6 +365,28 @@ impl Theme {
                 .add_modifier(Modifier::BOLD)
         } else {
             self.heading()
+        }
+    }
+
+    /// A count in the card counter: red when all four of a rank are still
+    /// out, through orange, yellow and green, to the plain foreground
+    /// (white on a dark terminal) when none are.
+    pub fn count(self, left: u8) -> Style {
+        if !self.color {
+            return if left == 0 {
+                Style::new()
+            } else {
+                self.heading()
+            };
+        }
+        match left {
+            0 => Style::new(),
+            1 => Style::new().fg(Color::Indexed(78)),
+            2 => Style::new().fg(Color::Indexed(220)),
+            3 => Style::new().fg(Color::Indexed(208)),
+            _ => Style::new()
+                .fg(Color::Indexed(196))
+                .add_modifier(Modifier::BOLD),
         }
     }
 
