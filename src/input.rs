@@ -10,7 +10,7 @@ use crate::{
     ai,
     cards::{Cards, rank_of},
     douzero,
-    game::{Game, HUMAN, Phase},
+    game::{Action, Game, HUMAN, Phase},
     presentation::{feedback, label},
     roster::{self, Engine, Trait},
     rules::Play,
@@ -119,12 +119,14 @@ pub struct App {
     thinking: Option<Thinking>,
 }
 
-/// An AI player thinking over a move.
-#[derive(Clone, Copy, Debug)]
+/// An AI player thinking over a move it has already chosen.
+#[derive(Clone, Debug)]
 struct Thinking {
     /// Which move: the session, the auction and play so far, and the seat.
     key: (u64, usize, usize, usize),
     due: Instant,
+    /// The game after the move, and whether the move was allowed.
+    plan: (Game, Result<(), &'static str>),
 }
 
 /// A key while typing a nickname.
@@ -250,19 +252,40 @@ impl App {
             return None;
         }
         let key = self.move_key();
-        if let Some(thinking) = self.thinking
+        if let Some(thinking) = &self.thinking
             && thinking.key == key
         {
             return Some(thinking.due);
         }
-        let due = now + self.think_time(rng);
-        self.thinking = Some(Thinking { key, due });
+        // The move is chosen first, so an obvious pass needs no thought.
+        let plan = self.plan(rng);
+        let time = if self.obvious_pass(&plan.0) {
+            Duration::ZERO
+        } else {
+            self.think_time(rng)
+        };
+        let due = now + time;
+        self.thinking = Some(Thinking { key, due, plan });
         Some(due)
+    }
+
+    /// Whether `planned` is a pass that took no choosing: nothing but a bomb
+    /// beats the target, as when a joker or the top card is out.
+    fn obvious_pass(&self, planned: &Game) -> bool {
+        let game = self.game();
+        let seat = game.turn();
+        game.phase() == Phase::Playing
+            && planned.last()[seat] == Action::Pass
+            && game.target().is_some_and(|target| {
+                legal_plays(game.hand(seat), Some(target.combo()))
+                    .iter()
+                    .all(|play| play.combo.explosive())
+            })
     }
 
     /// The whole seconds left before the AI to move plays, while it thinks.
     pub fn thinking_left(&self, now: Instant) -> Option<u64> {
-        let thinking = self.thinking.filter(|thinking| {
+        let thinking = self.thinking.as_ref().filter(|thinking| {
             self.has_ai_turn() && thinking.key == self.move_key() && thinking.due > now
         })?;
         Some((thinking.due - now).as_millis().div_ceil(1000) as u64)
@@ -289,7 +312,7 @@ impl App {
                 let plays = legal_plays(hand, target);
                 if plays.is_empty() {
                     // Nothing beats the target: passing takes no thought.
-                    return Duration::from_secs(u64::from(roster::MIN_THINK));
+                    return Duration::ZERO;
                 }
                 if plays.iter().any(|play| play.cards == hand) {
                     // The whole hand goes out at once.
@@ -317,6 +340,17 @@ impl App {
         if !self.has_ai_turn() {
             return false;
         }
+        let key = self.move_key();
+        let (game, result) = match self.thinking.take() {
+            Some(thinking) if thinking.key == key => thinking.plan,
+            _ => self.plan(rng),
+        };
+        self.commit(game, result, save)
+    }
+
+    /// The AI to move chooses its move: the game after it, and whether it
+    /// was allowed.
+    fn plan(&self, rng: &mut impl Rng) -> (Game, Result<(), &'static str>) {
         let mut game = self.game().clone();
         let seat = game.turn();
         let view = game.view(seat);
@@ -366,7 +400,7 @@ impl App {
             }
             Phase::Finished(_) => unreachable!(),
         };
-        self.commit(game, result, save)
+        (game, result)
     }
 
     pub fn handle(

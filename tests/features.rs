@@ -829,10 +829,16 @@ fn ai_players_think_as_long_as_their_character_suggests() {
 }
 
 #[test]
-fn a_forced_pass_takes_one_second() {
+fn obvious_passes_are_instant() {
+    use std::time::Instant;
+    use vbcparter::{game::Action, rules::legal_plays};
+
     let mut rng = StdRng::seed_from_u64(91);
-    // Find a play where the AI to move cannot beat the target.
-    for _ in 0..400 {
+    let mut save = |_: &Session| Ok(());
+    let (mut forced, mut top) = (false, false);
+    // The leader plays its highest single; the AI after it either cannot
+    // beat it at all, or only with a bomb.
+    for _ in 0..3000 {
         let mut game = Game::new(&mut rng);
         while game.phase() != Phase::Playing {
             match game.phase() {
@@ -841,22 +847,36 @@ fn a_forced_pass_takes_one_second() {
                 _ => unreachable!(),
             }
         }
-        // The leader plays its highest single.
         let leader = game.turn();
-        let mut top = Cards::default();
-        top.0[game.hand(leader).ranks().last().unwrap()] = 1;
-        game.play(leader, top).unwrap();
+        let mut single = Cards::default();
+        single.0[game.hand(leader).ranks().last().unwrap()] = 1;
+        game.play(leader, single).unwrap();
         let seat = game.turn();
         if seat == HUMAN {
             continue;
         }
-        let target = game.target().unwrap().combo();
-        if !vbcparter::rules::legal_plays(game.hand(seat), Some(target)).is_empty() {
+        let plays = legal_plays(game.hand(seat), Some(game.target().unwrap().combo()));
+        let bombs_only = !plays.is_empty() && plays.iter().all(|play| play.combo.explosive());
+        if !plays.is_empty() && !bombs_only {
             continue;
         }
-        let app = App::new(game);
-        assert_eq!(app.think_time(&mut rng), std::time::Duration::from_secs(1));
-        return;
+        let mut app = App::new(game);
+        let now = Instant::now();
+        let due = app.ai_due(now, &mut rng).unwrap();
+        app.advance_ai(&mut rng, &mut save);
+        let passed = app.game().last()[seat] == Action::Pass;
+        if plays.is_empty() {
+            assert!(passed);
+            assert_eq!(due, now, "a forced pass is instant");
+            forced = true;
+        } else {
+            // Holding only a bomb: passing is instant, bombing is thought over.
+            assert_eq!(due == now, passed);
+            top |= passed;
+        }
+        if forced && top {
+            return;
+        }
     }
-    panic!("no forced pass found");
+    panic!("forced {forced}, top {top}");
 }
